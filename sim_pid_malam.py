@@ -48,11 +48,13 @@ def export(args, rows, t_start):
     samp = rows[::step]
     times = [t_start + timedelta(seconds=r[0]) for r in samp]
     try:
+        if not args.xlsx:
+            raise ImportError
         from openpyxl import Workbook
         from openpyxl.chart import LineChart, Reference
         from openpyxl.styles import Alignment, Font, PatternFill
     except ImportError:
-        print("openpyxl tidak ada -> .xlsx dilewati")
+        pass  # tanpa --xlsx (atau openpyxl tidak ada): hanya CSV + PNG
     else:
         wb = Workbook()
         ws = wb.active
@@ -163,6 +165,7 @@ def main():
     p.add_argument("--start", default="19:00")
     p.add_argument("--hours", type=float, default=2.5)
     p.add_argument("--interval", type=float, default=60, help="catat tiap N detik (default 60)")
+    p.add_argument("--xlsx", action="store_true", help="buat juga file Excel (default: CSV + PNG saja)")
     p.add_argument("--seed", type=int, default=11)
     args = p.parse_args()
     if args.output is None:

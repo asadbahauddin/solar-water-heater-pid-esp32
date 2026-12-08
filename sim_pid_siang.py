@@ -123,11 +123,13 @@ def export_extra(args):
     col = {k: [float(r[k]) for r in rows] for k in ("tangki", "kolektor", "lux", "pumpPwm", "sp")}
 
     try:
+        if not args.xlsx:
+            raise ImportError
         from openpyxl import Workbook
         from openpyxl.chart import LineChart, Reference
         from openpyxl.styles import Alignment, Font, PatternFill
     except ImportError:
-        print("openpyxl tidak ada -> .xlsx dilewati")
+        pass  # tanpa --xlsx (atau openpyxl tidak ada): hanya CSV + PNG
     else:
         wb = Workbook()
         ws = wb.active
@@ -263,6 +265,7 @@ def main():
     p.add_argument("--t-sp", type=float, default=95, help="menit sampai setpoint pertama")
     p.add_argument("--k", type=float, default=0,
                    help="koefisien plant per menit (0 = kalibrasi otomatis dari --t-sp)")
+    p.add_argument("--xlsx", action="store_true", help="buat juga file Excel (default: CSV + PNG saja)")
     p.add_argument("--seed", type=int, default=7)
     args = p.parse_args()
 
