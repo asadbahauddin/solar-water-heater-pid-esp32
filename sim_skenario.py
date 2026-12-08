@@ -11,7 +11,7 @@ Model:
   lux(jam)   : 9600 * cos(15 derajat * (jam - 11.6)), dikali faktor kecerahan + awan lewat
   Tkolektor  : menuju Tudara + 17.5 C * lux/10000 (lag 5 menit), turun sedikit saat air mengalir
   Ttangki    : dTt/dt = k * f(PWM) * (Tc - Tt) - l * (Tt - Tudara)   (k sama dengan sim_pid_siang)
-  PID        : computePID() firmware, PWM minimum 127, gerbang dT (ON >= 5 C, OFF < 2 C)
+  PID        : computePID() firmware, PWM minimum 127, gerbang dT (ON >= 1 C, OFF < 0.5 C)
   tanpa PID  : seperti mode MANUAL/STEP_TEST firmware -> pompa PWM 255 terus-menerus,
                tanpa setpoint dan tanpa gerbang dT (suhu tangki mengikuti kolektor)
 
@@ -25,7 +25,7 @@ import math
 import os
 import random
 
-from sim_pid_siang import CYCLE, Pid, flow, quant
+from sim_pid_siang import CYCLE, DT_OFF, DT_ON, Pid, flow, quant
 
 SESI = {"pagi": 8.0, "siang": 11.0, "sore": 14.0}   # jam mulai; durasi 3 jam
 T0 = {"pagi": 29.5, "siang": 31.5, "sore": 32.5}    # suhu awal air tangki (C)
@@ -74,9 +74,9 @@ def simulate(weather, t0, noise_seed, args, kontrol):
         tc += ((amb + 17.5 * lux / 10000 - 0.6 * min(1, f / 0.5)) - tc) * CYCLE / 300 + rng.gauss(0, 0.012)
         tt_read, tc_read = quant(tt, 0.0625), quant(tc, 0.0625)
         d_t = tc_read - tt_read
-        if not dt_ok and d_t >= 5.0:
+        if not dt_ok and d_t >= args.dt_on:
             dt_ok = True
-        elif dt_ok and d_t < 2.0:
+        elif dt_ok and d_t < args.dt_off:
             dt_ok = False
         if kontrol != "pid":
             pwm = 255          # MANUAL/STEP_TEST firmware: pompa 100% terus, tanpa setpoint & gerbang dT
@@ -160,7 +160,7 @@ def plot_run(path, rows, args, sesi, kontrol, u, gains):
 
 
 def plot_compare(path, runs, args, sesi):
-    """Perbandingan PID vs on-off untuk satu sesi: kolom = ulangan, baris = suhu dan PWM."""
+    """Perbandingan PID vs tanpa PID untuk satu sesi: kolom = ulangan, baris = suhu dan PWM."""
     import matplotlib.pyplot as plt
     n = args.ulangan
     fig, axes = plt.subplots(2, n, sharex=True, sharey="row", figsize=(5.2 * n, 7.5),
@@ -200,6 +200,8 @@ def main():
     p.add_argument("--kp", type=float, default=40.0)
     p.add_argument("--ki", type=float, default=0.0002)
     p.add_argument("--kd", type=float, default=100.0)
+    p.add_argument("--dt-on", type=float, default=DT_ON, help="gerbang dT: pompa boleh nyala bila kolektor - tangki >= ini")
+    p.add_argument("--dt-off", type=float, default=DT_OFF, help="gerbang dT: pompa dimatikan bila selisih < ini")
     p.add_argument("--ulangan", type=int, default=3)
     p.add_argument("--seed", type=int, default=2026)
     p.add_argument("--outdir", default="simulasi")
@@ -222,16 +224,17 @@ def main():
                 rows = simulate(weather, t0, noise_seed, args, kontrol)
                 name = f"sim_{sesi}_{kontrol}_ulangan{u}.csv"
                 gains = (args.kp, args.ki, args.kd) if kontrol == "pid" else ("", "", "")
+                dt = (args.dt_on, args.dt_off) if kontrol == "pid" else ("", "")
                 with open(os.path.join(args.outdir, name), "w", newline="", encoding="utf-8") as f:
                     w = csv.writer(f)
                     w.writerow(["sumber", "sesi", "kontrol", "ulangan", "jam", "menit_ke", "tangki",
-                                "kolektor", "lux", "pumpPwm", "sp", "kp", "ki", "kd", "dtOk"])
+                                "kolektor", "lux", "pumpPwm", "sp", "kp", "ki", "kd", "dtOk", "dtOn", "dtOff"])
                     for i in range(0, len(rows), per_min):
                         h, tt, tc, lux, pwm, ok = rows[i]
                         m = round(h * 60)
                         w.writerow(["simulasi", sesi, kontrol, u, f"{m // 60:02d}:{m % 60:02d}", i // per_min,
                                     f"{tt:.2f}", f"{tc:.2f}", f"{quant(lux, 1 / 1.2):.1f}", pwm,
-                                    f"{args.sp:.1f}", *gains, int(ok)])
+                                    f"{args.sp:.1f}", *gains, int(ok), *dt])
                 runs[(sesi, u, kontrol)] = rows[::per_min]
                 if plt_ok:
                     plot_run(os.path.join(args.outdir, name[:-4] + ".png"), rows[::per_min], args,

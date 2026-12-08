@@ -139,7 +139,7 @@ Pompa hanya bermanfaat bila kolektor lebih panas daripada tangki. Bila sebalikny
 
 $$\Delta T = T_{\text{kolektor}} - T_{\text{tangki}}; \qquad \text{buka bila } \Delta T \ge \Delta T_{\text{on}}, \quad \text{tutup bila } \Delta T < \Delta T_{\text{off}}$$
 
-Default $\Delta T_{\text{on}} = 5$ °C dan $\Delta T_{\text{off}} = 2$ °C. Histeresis ini standar pada pengendali *differential* pemanas air surya, untuk mencegah pompa menyala-mati berulang. Selama gerbang tertutup, pompa mati dan PID siang di-reset.
+Default $\Delta T_{\text{on}} = 1$ °C dan $\Delta T_{\text{off}} = 0{,}5$ °C. Histeresis ini standar pada pengendali *differential* pemanas air surya, untuk mencegah pompa menyala-mati berulang. Selama gerbang tertutup, pompa mati dan PID siang di-reset.
 
 ## 4. Mekanisme Keselamatan
 
@@ -160,7 +160,7 @@ ESP32 beroperasi sebagai *Access Point* (SSID `SWH_PID_Agung`, IP `192.168.4.1`)
  "pump":true,"heaterDuty":0.0,"mode":"AUTO_PID","dnOverride":"AUTO",
  "emergency":false,"sp":50.00,"kp":5.000,"ki":0.050,"kd":0.000,
  "pumpDuty":42.5,"heaterPwm":0,"pumpPwm":108,"dtOk":true,"pkp":10.000,"pki":0.100,"pkd":0.000,
- "dtOn":5.0,"dtOff":2.0,"pmin":30,"luxM":10,"luxS":50}
+ "dtOn":1.0,"dtOff":0.5,"pmin":30,"luxM":10,"luxS":50}
 ```
 
 | Field | Tipe | Keterangan |

@@ -10,7 +10,7 @@ REVISI v4 -- SISTEM AIR LOOPING (SIRKULASI PAKSA), PID SIANG DI POMPA:
             mengatur KECEPATAN POMPA (PWM 20 kHz di GPIO26, IRLB8721) dengan
             PV = suhu tangki. Pompa cuma diizinkan jalan kalau kolektor
             cukup lebih panas dari tangki (gerbang dT dengan histeresis,
-            default ON >= 5C, OFF < 2C) -- kalau kolektor lebih dingin,
+            default ON >= 1C, OFF < 0.5C) -- kalau kolektor lebih dingin,
             memompa justru MENDINGINKAN tangki. Heater mati.
   - MALAM : murni HEATER (PID malam, seperti sebelumnya), pompa mati.
             MENDUNG diperlakukan sama dengan malam, asal lux-nya turun di
@@ -174,8 +174,8 @@ CARA PAKAI:
                                           // frekuensi pompa akan ikut mengubah PWM heater
 
 // Default parameter pompa (bisa diubah & disimpan dari dashboard)
-#define DT_ON_DEFAULT            5.0      // pompa diizinkan kalau T_kolektor - T_tangki >= ini
-#define DT_OFF_DEFAULT           2.0      // dan dilarang lagi kalau selisihnya < ini
+#define DT_ON_DEFAULT            1.0      // pompa diizinkan kalau T_kolektor - T_tangki >= ini
+#define DT_OFF_DEFAULT           0.5      // dan dilarang lagi kalau selisihnya < ini
 #define PUMP_MIN_DUTY_DEFAULT    50.0     // duty minimum saat pompa jalan (di bawah ini pompa bisa macet)
 #define PUMP_MIN_DUTY_FLOOR      50.0     // batas bawah absolut: duty min tidak bisa diset di bawah ini
 

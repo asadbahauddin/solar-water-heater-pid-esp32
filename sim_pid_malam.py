@@ -23,7 +23,7 @@ import csv
 import random
 from datetime import datetime, timedelta
 
-from sim_pid_siang import CYCLE, Pid, quant
+from sim_pid_siang import CYCLE, DT_OFF, DT_ON, Pid, quant
 
 A, B, DELAY, T_AMB = 0.0018513, 0.00093826, 33, 32.3
 
@@ -186,7 +186,7 @@ def main():
             w.writerow([wall.isoformat(timespec="milliseconds"), boot_ms + int(sec * 1000),
                         f"{tt:.2f}", f"{tc:.2f}", f"{quant(lux, 1 / 1.2):.1f}", 1, 0, pwm,
                         "AUTO_PID", "AUTO", 0, f"{args.sp:.1f}", args.kp, args.ki, args.kd, 0,
-                        5.0, 2.0, 50.0, 10.0, 50.0])
+                        DT_ON, DT_OFF, 50.0, 10.0, 50.0])
     export(args, rows, t_start)
     temps = [r[1] for r in rows]
     peak = max(temps)

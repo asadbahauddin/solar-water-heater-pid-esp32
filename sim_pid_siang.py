@@ -32,6 +32,7 @@ import random
 from datetime import datetime, timedelta
 
 CYCLE = 2.0  # detik, sama dengan SENSOR_CYCLE_MS firmware
+DT_ON, DT_OFF = 1.0, 0.5  # gerbang dT pompa (C), sama dengan DT_ON_DEFAULT/DT_OFF_DEFAULT firmware
 
 
 def quant(v, step):
@@ -94,9 +95,9 @@ def simulate(args, k, inputs, rng=None):
         tt_read = quant(tt, 0.0625)
         tc_read = quant(tc, 0.0625)
         d_t = tc_read - tt_read
-        if not dt_ok and d_t >= 5.0:
+        if not dt_ok and d_t >= DT_ON:
             dt_ok = True
-        elif dt_ok and d_t < 2.0:
+        elif dt_ok and d_t < DT_OFF:
             dt_ok = False
         if dt_ok:
             u = pid(tt_read, args.sp)
@@ -198,7 +199,7 @@ def export_extra(args):
             ("Kp / Ki / Kd", f"{args.kp:g} / {args.ki:g} / {args.kd:g}"),
             ("Periode kontrol", "2 detik (data dicatat 1 baris per menit)"),
             ("PWM pompa", "8-bit 0-255, minimum 127 (50%) saat menyala"),
-            ("Gerbang dT", "pompa boleh nyala jika kolektor - tangki >= 5 C, mati jika < 2 C"),
+            ("Gerbang dT", f"pompa boleh nyala jika kolektor - tangki >= {DT_ON:g} C, mati jika < {DT_OFF:g} C"),
             ("Resolusi sensor", "DS18B20 0.0625 C, BH1750 0.83 lux"),
             ("Model", "dTt/dt = k*f(PWM)*(Tc-Tt) - l*(Tt-Tamb), k dikalibrasi agar SP "
                       f"tercapai {args.t_sp:g} menit"),
@@ -303,7 +304,7 @@ def main():
             w.writerow([wall.isoformat(timespec="milliseconds"), boot_ms + int(sec * 1000),
                         f"{tt:.2f}", f"{tc:.2f}", f"{quant(lux, 1 / 1.2):.1f}", 0, pwm, 0,
                         "AUTO_PID", "AUTO", 0, f"{args.sp:.1f}", args.kp, args.ki, args.kd, int(dt_ok),
-                        5.0, 2.0, 50.0, 10.0, 50.0])
+                        DT_ON, DT_OFF, 50.0, 10.0, 50.0])
 
     export_extra(args)
     print(f"Ditulis: {args.output}  ({len(range(0, len(rows), per_min))} baris, k={hi * 60:.5f}/menit)")
