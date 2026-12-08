@@ -3,16 +3,17 @@
 SIMULASI skenario pengujian SWH (pompa) - BUKAN data pengukuran.
 
 Skenario: 3 sesi waktu (pagi 08-11, siang 11-14, sore 14-17) x 2 kontrol
-(PID, tanpa PID/on-off) x 3 ulangan = 18 simulasi. Tiap ulangan memakai kondisi
+(PID, tanpa PID) x 3 ulangan = 18 simulasi. Tiap ulangan memakai kondisi
 cuaca acak yang berbeda (kecerahan, suhu udara, suhu awal air, awan tipis lewat);
-dalam satu ulangan, PID dan on-off memakai cuaca yang SAMA supaya adil dibandingkan.
+dalam satu ulangan, PID dan tanpa PID memakai cuaca yang SAMA supaya adil dibandingkan.
 
 Model:
   lux(jam)   : 9600 * cos(15 derajat * (jam - 11.6)), dikali faktor kecerahan + awan lewat
   Tkolektor  : menuju Tudara + 17.5 C * lux/10000 (lag 5 menit), turun sedikit saat air mengalir
   Ttangki    : dTt/dt = k * f(PWM) * (Tc - Tt) - l * (Tt - Tudara)   (k sama dengan sim_pid_siang)
   PID        : computePID() firmware, PWM minimum 127, gerbang dT (ON >= 5 C, OFF < 2 C)
-  on-off     : PWM 255 kalau tangki < setpoint, 0 kalau >= setpoint (gerbang dT sama)
+  tanpa PID  : seperti mode MANUAL/STEP_TEST firmware -> pompa PWM 255 terus-menerus,
+               tanpa setpoint dan tanpa gerbang dT (suhu tangki mengikuti kolektor)
 
 Output (folder simulasi/): 18 CSV per menit + ringkasan_simulasi.csv.
 Pemakaian: python sim_skenario.py [--sp 43] [--kp 40 --ki 0.0002 --kd 100]
@@ -77,14 +78,14 @@ def simulate(weather, t0, noise_seed, args, kontrol):
             dt_ok = True
         elif dt_ok and d_t < 2.0:
             dt_ok = False
-        if not dt_ok:
+        if kontrol != "pid":
+            pwm = 255          # MANUAL/STEP_TEST firmware: pompa 100% terus, tanpa setpoint & gerbang dT
+        elif not dt_ok:
             pid.reset()
             pwm = 0
-        elif kontrol == "pid":
+        else:
             u = pid(tt_read, args.sp)
             pwm = 0 if u < 0.5 else int(max(u, 50.0) * 255 / 100)
-        else:
-            pwm = 255 if tt_read < args.sp else 0
         f = flow(pwm)
         rows.append((h, tt_read, tc_read, lux, pwm, dt_ok))
         tt += (K_PLANT * f * (tc - tt) - L_LOSS * (tt - amb)) * CYCLE + rng.gauss(0, 0.0015)
@@ -102,6 +103,7 @@ def ringkas(rows, sp):
         "menit_capai_sp": "" if first is None else round(first * CYCLE / 60, 1),
         "overshoot": "" if first is None else round(max(temps) - sp, 2),
         "rata_error_setelah_sp": "" if first is None else round(sum(abs(sp - t) for t in after) / len(after), 3),
+        "persen_waktu_dalam_0.5C": round(100 * sum(1 for t in temps if abs(t - sp) <= 0.5) / len(temps), 1),
         "pompa_nyala_persen": round(100 * sum(1 for p in pwms if p) / len(pwms), 1),
         "pwm_rata2": round(sum(pwms) / len(pwms), 1),
         "jumlah_hidup_mati": sum(1 for a, b in zip(pwms, pwms[1:]) if (a == 0) != (b == 0)),
@@ -110,8 +112,8 @@ def ringkas(rows, sp):
     }
 
 
-LABEL = {"pid": "PID", "onoff": "Tanpa PID (on-off)"}
-WARNA = {"pid": "tab:blue", "onoff": "tab:green"}
+LABEL = {"pid": "PID", "tanpa_pid": "Tanpa PID (pompa 100% terus)"}
+WARNA = {"pid": "tab:blue", "tanpa_pid": "tab:green"}
 
 
 def _jam(rows):
@@ -149,7 +151,7 @@ def plot_run(path, rows, args, sesi, kontrol, u, gains):
     _format_jam(c)
     for ax in (a, b, c):
         ax.grid(alpha=0.3)
-    info = f"Kp={gains[0]:g} Ki={gains[1]:g} Kd={gains[2]:g}" if kontrol == "pid" else "pompa 255 / 0"
+    info = f"Kp={gains[0]:g} Ki={gains[1]:g} Kd={gains[2]:g}" if kontrol == "pid" else "pompa PWM 255 terus"
     fig.suptitle(f"Simulasi sesi {sesi} - {LABEL[kontrol]} - ulangan {u} - SP {args.sp:g} °C ({info})",
                  fontsize=12)
     fig.tight_layout()
@@ -165,7 +167,7 @@ def plot_compare(path, runs, args, sesi):
                              gridspec_kw={"height_ratios": [3, 1.5]}, squeeze=False)
     for j in range(n):
         a, c = axes[0][j], axes[1][j]
-        for kontrol in ("pid", "onoff"):
+        for kontrol in ("pid", "tanpa_pid"):
             rows = runs[(sesi, j + 1, kontrol)]
             a.plot(_jam(rows), [r[1] for r in rows], color=WARNA[kontrol], lw=1.7,
                    label=f"Tangki - {LABEL[kontrol]}")
@@ -216,7 +218,7 @@ def main():
     for sesi in SESI:
         for u in range(1, args.ulangan + 1):
             weather, t0, noise_seed = make_weather(sesi, u, args.seed)
-            for kontrol in ("pid", "onoff"):
+            for kontrol in ("pid", "tanpa_pid"):
                 rows = simulate(weather, t0, noise_seed, args, kontrol)
                 name = f"sim_{sesi}_{kontrol}_ulangan{u}.csv"
                 gains = (args.kp, args.ki, args.kd) if kontrol == "pid" else ("", "", "")
