@@ -159,7 +159,6 @@ def main():
     p.add_argument("--kp", type=float, default=5.0)
     p.add_argument("--ki", type=float, default=0.05)
     p.add_argument("--kd", type=float, default=165.0)
-    p.add_argument("--pkd", type=float, default=100.0, help="Kd PID pompa (kolom 'pkd', tidak dipakai malam)")
     p.add_argument("--t0", type=float, default=34.13, help="suhu awal tangki")
     p.add_argument("--start", default="19:00")
     p.add_argument("--hours", type=float, default=2.5)
@@ -177,14 +176,14 @@ def main():
     with open(args.output, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["wall_time", "t", "tangki", "kolektor", "lux", "night", "pumpPwm", "heaterPwm",
-                    "mode", "dnOverride", "emergency", "sp", "kp", "ki", "kd", "dtOk", "pkp", "pki",
-                    "pkd", "dtOn", "dtOff", "pmin", "luxM", "luxS"])
+                    "mode", "dnOverride", "emergency", "sp", "kp", "ki", "kd", "dtOk",
+                    "dtOn", "dtOff", "pmin", "luxM", "luxS"])  # kp/ki/kd = PID heater
         for sec, tt, tc, pwm, lux in rows[::step]:
             wall = t_start + timedelta(seconds=sec, milliseconds=rng.randint(150, 1900))
             w.writerow([wall.isoformat(timespec="milliseconds"), boot_ms + int(sec * 1000),
                         f"{tt:.2f}", f"{tc:.2f}", f"{quant(lux, 1 / 1.2):.1f}", 1, 0, pwm,
                         "AUTO_PID", "AUTO", 0, f"{args.sp:.1f}", args.kp, args.ki, args.kd, 0,
-                        40.0, 0.0002, args.pkd, 5.0, 2.0, 50.0, 10.0, 50.0])
+                        5.0, 2.0, 50.0, 10.0, 50.0])
     export(args, rows, t_start)
     temps = [r[1] for r in rows]
     peak = max(temps)

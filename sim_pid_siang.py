@@ -253,8 +253,6 @@ def main():
     p.add_argument("--kp", type=float, default=40.0)
     p.add_argument("--ki", type=float, default=0.0002)
     p.add_argument("--kd", type=float, default=0.0)
-    p.add_argument("--hkd", type=float, default=0.0,
-                   help="Kd PID heater (kolom 'kd' di CSV; tidak dipakai di simulasi siang)")
     p.add_argument("--t0", type=float, default=30.28, help="suhu awal tangki")
     p.add_argument("--tc-lo", type=float, default=46.34)
     p.add_argument("--tc-hi", type=float, default=49.07)
@@ -290,8 +288,8 @@ def main():
 
     boot_ms = 312_000 + rng.randint(0, 1999)  # ESP32 menyala ~5 menit sebelum mulai
     fields = ["wall_time", "t", "tangki", "kolektor", "lux", "night", "pumpPwm", "heaterPwm",
-              "mode", "dnOverride", "emergency", "sp", "kp", "ki", "kd", "dtOk", "pkp", "pki",
-              "pkd", "dtOn", "dtOff", "pmin", "luxM", "luxS"]
+              "mode", "dnOverride", "emergency", "sp", "kp", "ki", "kd", "dtOk",
+              "dtOn", "dtOff", "pmin", "luxM", "luxS"]  # kp/ki/kd = PID pompa (yang aktif siang)
     per_min = int(60 / CYCLE)
     with open(args.output, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -301,8 +299,8 @@ def main():
             wall = t_start + timedelta(seconds=sec, milliseconds=rng.randint(150, 1900))
             w.writerow([wall.isoformat(timespec="milliseconds"), boot_ms + int(sec * 1000),
                         f"{tt:.2f}", f"{tc:.2f}", f"{quant(lux, 1 / 1.2):.1f}", 0, pwm, 0,
-                        "AUTO_PID", "AUTO", 0, f"{args.sp:.1f}", 5.0, 0.05, args.hkd, int(dt_ok),
-                        args.kp, args.ki, args.kd, 5.0, 2.0, 50.0, 10.0, 50.0])
+                        "AUTO_PID", "AUTO", 0, f"{args.sp:.1f}", args.kp, args.ki, args.kd, int(dt_ok),
+                        5.0, 2.0, 50.0, 10.0, 50.0])
 
     export_extra(args)
     print(f"Ditulis: {args.output}  ({len(range(0, len(rows), per_min))} baris, k={hi * 60:.5f}/menit)")
