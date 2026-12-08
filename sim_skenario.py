@@ -110,6 +110,88 @@ def ringkas(rows, sp):
     }
 
 
+LABEL = {"pid": "PID", "onoff": "Tanpa PID (on-off)"}
+WARNA = {"pid": "tab:blue", "onoff": "tab:green"}
+
+
+def _jam(rows):
+    return [r[0] for r in rows]
+
+
+def _format_jam(ax):
+    from matplotlib.ticker import FuncFormatter, MultipleLocator
+    ax.xaxis.set_major_locator(MultipleLocator(0.5))
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{int(x):02d}:{round((x % 1) * 60):02d}"))
+
+
+def plot_run(path, rows, args, sesi, kontrol, u, gains):
+    """Grafik satu simulasi: suhu, lux, PWM pompa."""
+    import matplotlib.pyplot as plt
+    fig, (a, b, c) = plt.subplots(3, 1, sharex=True, figsize=(11, 8.5),
+                                  gridspec_kw={"height_ratios": [3, 1.3, 1.6]})
+    h = _jam(rows)
+    a.plot(h, [r[1] for r in rows], color="tab:blue", lw=1.8, label="Suhu tangki")
+    a.plot(h, [r[2] for r in rows], color="tab:red", lw=1.2, label="Suhu kolektor")
+    a.axhline(args.sp, color="tab:orange", lw=1.5, ls="--", label=f"Setpoint {args.sp:g} °C")
+    a.set_ylabel("Suhu (°C)")
+    a.legend(loc="lower right", fontsize=9)
+    b.plot(h, [r[3] for r in rows], color="tab:olive", lw=1.2, label="Intensitas cahaya")
+    b.set_ylabel("Lux")
+    b.legend(loc="lower left", fontsize=9)
+    c.step(h, [r[4] for r in rows], where="post", color="tab:green", lw=1.3, label="PWM pompa")
+    if kontrol == "pid":
+        c.axhline(127, color="tab:green", lw=0.8, ls=":", label="PWM minimum 127")
+    c.set_ylabel("PWM (0-255)")
+    c.set_ylim(-10, 265)
+    c.set_yticks([0, 64, 127, 191, 255])
+    c.legend(loc="upper right", fontsize=9)
+    c.set_xlabel("Jam")
+    _format_jam(c)
+    for ax in (a, b, c):
+        ax.grid(alpha=0.3)
+    info = f"Kp={gains[0]:g} Ki={gains[1]:g} Kd={gains[2]:g}" if kontrol == "pid" else "pompa 255 / 0"
+    fig.suptitle(f"Simulasi sesi {sesi} - {LABEL[kontrol]} - ulangan {u} - SP {args.sp:g} °C ({info})",
+                 fontsize=12)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def plot_compare(path, runs, args, sesi):
+    """Perbandingan PID vs on-off untuk satu sesi: kolom = ulangan, baris = suhu dan PWM."""
+    import matplotlib.pyplot as plt
+    n = args.ulangan
+    fig, axes = plt.subplots(2, n, sharex=True, sharey="row", figsize=(5.2 * n, 7.5),
+                             gridspec_kw={"height_ratios": [3, 1.5]}, squeeze=False)
+    for j in range(n):
+        a, c = axes[0][j], axes[1][j]
+        for kontrol in ("pid", "onoff"):
+            rows = runs[(sesi, j + 1, kontrol)]
+            a.plot(_jam(rows), [r[1] for r in rows], color=WARNA[kontrol], lw=1.7,
+                   label=f"Tangki - {LABEL[kontrol]}")
+            c.step(_jam(rows), [r[4] for r in rows], where="post", color=WARNA[kontrol], lw=1.1,
+                   alpha=0.85, label=LABEL[kontrol])
+        rows = runs[(sesi, j + 1, "pid")]
+        a.plot(_jam(rows), [r[2] for r in rows], color="tab:red", lw=1.0, alpha=0.8, label="Kolektor")
+        a.axhline(args.sp, color="tab:orange", lw=1.3, ls="--", label=f"Setpoint {args.sp:g} °C")
+        a.set_title(f"Ulangan {j + 1}", fontsize=10)
+        c.set_ylim(-10, 265)
+        c.set_yticks([0, 64, 127, 191, 255])
+        c.set_xlabel("Jam")
+        _format_jam(c)
+        c.tick_params(axis="x", labelsize=8)
+        for ax in (a, c):
+            ax.grid(alpha=0.3)
+    axes[0][0].set_ylabel("Suhu (°C)")
+    axes[1][0].set_ylabel("PWM pompa (0-255)")
+    axes[0][-1].legend(loc="lower right", fontsize=8)
+    axes[1][-1].legend(loc="upper right", fontsize=8)
+    fig.suptitle(f"Simulasi sesi {sesi} - PID vs tanpa PID - SP {args.sp:g} °C", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
 def main():
     p = argparse.ArgumentParser(description="Simulasi skenario pengujian SWH")
     p.add_argument("--sp", type=float, default=43.0)
@@ -122,7 +204,14 @@ def main():
     args = p.parse_args()
     os.makedirs(args.outdir, exist_ok=True)
 
-    summary = []
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        plt_ok = True
+    except ImportError:
+        plt_ok = False
+        print("matplotlib tidak ada -> grafik dilewati")
+    summary, runs = [], {}
     per_min = int(60 / CYCLE)
     for sesi in SESI:
         for u in range(1, args.ulangan + 1):
@@ -141,6 +230,10 @@ def main():
                         w.writerow(["simulasi", sesi, kontrol, u, f"{m // 60:02d}:{m % 60:02d}", i // per_min,
                                     f"{tt:.2f}", f"{tc:.2f}", f"{quant(lux, 1 / 1.2):.1f}", pwm,
                                     f"{args.sp:.1f}", *gains, int(ok)])
+                runs[(sesi, u, kontrol)] = rows[::per_min]
+                if plt_ok:
+                    plot_run(os.path.join(args.outdir, name[:-4] + ".png"), rows[::per_min], args,
+                             sesi, kontrol, u, gains)
                 summary.append({"sumber": "simulasi", "file": name, "sesi": sesi, "kontrol": kontrol,
                                 "ulangan": u, "sp": args.sp, **ringkas(rows, args.sp)})
 
@@ -148,6 +241,9 @@ def main():
         w = csv.DictWriter(f, fieldnames=list(summary[0]))
         w.writeheader()
         w.writerows(summary)
+    if plt_ok:
+        for sesi in SESI:
+            plot_compare(os.path.join(args.outdir, f"perbandingan_{sesi}.png"), runs, args, sesi)
     for s in summary:
         print(f"{s['sesi']:5} {s['kontrol']:5} u{s['ulangan']}  awal {s['suhu_awal']:5.2f}  maks {s['suhu_maks']:5.2f}  "
               f"akhir {s['suhu_akhir']:5.2f}  SP@{str(s['menit_capai_sp']):>6}  over {str(s['overshoot']):>5}  "
